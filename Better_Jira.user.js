@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Better Jira
 // @namespace    local.atlassian.better-jira
-// @version      0.16.0
+// @version      0.17.0
 // @description  Calms the Jira issue view and dashboards: fields in two columns, empty ones hidden, content on cards, and a light or dark theme that turns the whole of Jira.
 // @author       Miche
 // @homepageURL  https://github.com/Miche-Miche-Miche/Better-Jira
@@ -65,6 +65,12 @@ Maintainers: bump @version on every change or Tampermonkey will not update,
 and keep this note and the changelog below current.
 
 Changelog
+- 0.17.0 - the icon buttons move to the far right of the breadcrumb line instead
+  of sitting just after the ticket key. Jira's own Copy link icon appears there
+  on hover - measured at x=541-561 with these buttons starting at x=595, so they
+  were 34px from a control Michele uses constantly, with 770px of empty space
+  further right going spare. They now hang off the right-hand end of the header
+  row, which is the full width of the card.
 - 0.16.0 - gadgets named in COLLAPSE_ON_LOAD start closed on a dashboard, which
   Jira will not do by itself: collapsing one by hand holds until the next reload
   and then it is back (checked - 2961px, 72px after collapsing, 2961px again
@@ -519,14 +525,15 @@ Changelog
     width: var(--bj-label) !important;
   }
 
-  /* The icon buttons sit in the breadcrumb line, moved into that row so they
-     simply flow there. They were positioned absolutely at the card's top right
-     before, which dropped them on top of a Jira control already living in that
-     corner - the "janky top". Nothing is positioned by hand any more. */
+  /* The icon buttons sit at the right-hand end of the breadcrumb line. Still
+     in the flow, not positioned by hand - margin-left:auto in a flex row is
+     what pushes them over. They used to sit immediately after the ticket key,
+     which is where Jira shows its Copy link icon on hover. */
   .bj-grid [data-bj-crumb-slot] {
     display: flex;
     align-items: center;
-    margin-left: 10px;
+    margin-left: auto;
+    padding-left: 16px;
   }
   .bj-grid [data-bj-crumb-slot] [data-bj-quickadd] { width: auto; }
 
@@ -1792,8 +1799,21 @@ Changelog
       if (buttons.every(b => group.contains(b))) break;
       group = group.parentElement;
     }
+    // The header row: the first flex container above the breadcrumbs that is as
+    // wide as the card. Measured on elements this script does not restyle, so
+    // reading them cannot be upset by its own output.
     const crumb = document.querySelector('[data-testid="issue.views.issue-base.foundation.breadcrumbs.current-issue.item"]');
-    const list = crumb && crumb.closest('ol');
+    const card = document.querySelector('[data-testid="issue.views.issue-details.issue-layout.left-most-column"]');
+    let list = null;
+    if (crumb && card) {
+      const cardWidth = card.getBoundingClientRect().width;
+      let n = crumb.closest('nav');
+      for (let i = 0; i < 6 && n; i++) {
+        const style = getComputedStyle(n);
+        if (style.display.indexOf('flex') !== -1 && n.getBoundingClientRect().width > cardWidth * 0.8) { list = n; break; }
+        n = n.parentElement;
+      }
+    }
     const unusable = !group || group === document.body ||
       group.querySelector('h1') ||
       group.querySelectorAll('*').length > 40 ||
@@ -1804,11 +1824,11 @@ Changelog
     if (unusable) return;
     group.setAttribute('data-bj-quickadd', '1');
 
-    // Into the breadcrumb row, in an <li> of its own so the list stays valid.
+    // Into a slot of its own at the end of the header row.
     if (!list) return;
     let slot = list.querySelector(':scope > [data-bj-crumb-slot]');
     if (!slot) {
-      slot = document.createElement('li');
+      slot = document.createElement('div');
       slot.setAttribute('data-bj-crumb-slot', '1');
       list.appendChild(slot);
     }
