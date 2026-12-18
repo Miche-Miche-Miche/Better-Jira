@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Better Jira
 // @namespace    local.atlassian.better-jira
-// @version      0.17.0
+// @version      0.18.1
 // @description  Calms the Jira issue view and dashboards: fields in two columns, empty ones hidden, content on cards, and a light or dark theme that turns the whole of Jira.
 // @author       Miche
 // @homepageURL  https://github.com/Miche-Miche-Miche/Better-Jira
@@ -65,6 +65,23 @@ Maintainers: bump @version on every change or Tampermonkey will not update,
 and keep this note and the changelog below current.
 
 Changelog
+- 0.18.1 - the two zones are only ever built from the field list in the MAIN
+  column. On a ticket with no custom field panel - DLPS-152, say - the fields
+  live in the narrow right-hand context column instead, and "the container with
+  the most fields" found that: a 223px column, split into two zones of 223px
+  stacked on top of each other. Splitting the context column was never the
+  intent; it has its own treatment. Such a ticket now gets Jira's own field
+  layout with the colours and cards over it, and no zones at all.
+  Found by the regression check for 0.18.0 rather than by the popup that
+  prompted it - the width guard was quietly masking it by stacking.
+- 0.18.0 - the two columns only happen where there is room for them. Opening a
+  ticket as a popup from a board gives the field list about 286px, and splitting
+  that 70/30 produced two useless slivers - measured at 172px and 74px, which is
+  why a date wrapped one character per line and "Due date" sat in a 58px box.
+  Below 700px the two zones stack instead: the written panel first, the
+  dropdowns under it. The panel and the colours stay; only the side-by-side
+  goes. 700px is not a round number picked for looks - a field needs about 620px
+  for its label and its widest value, measured on a real ticket back in v0.2.0.
 - 0.17.0 - the icon buttons move to the far right of the breadcrumb line instead
   of sitting just after the ticket key. Jira's own Copy link icon appears there
   on hover - measured at x=541-561 with these buttons starting at x=595, so they
@@ -486,6 +503,16 @@ Changelog
     grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
     column-gap: 40px;
     align-items: start;
+  }
+  /* Too narrow to put two columns side by side - a popup opened from a board
+     gives this about 286px. The zones stack instead, so the written panel and
+     the colours survive and only the side-by-side goes. */
+  .bj-grid [data-bj-grid][data-bj-narrow] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bj-grid [data-bj-grid][data-bj-narrow] [data-bj-zone="choice"] {
+    grid-column: 1;
+    padding-top: 4px;
   }
   /* The written content gets the panel: its own warmer surface, recessed into
      the platform, with a single terracotta edge. */
@@ -1675,12 +1702,18 @@ Changelog
     // had to learn that it must not re-read what it has itself rearranged.
     const chosen = document.querySelector('[data-bj-grid]');
     if (chosen && chosen.isConnected) return;
-    const fields = document.querySelectorAll('[data-bj-field]');
+    // Only the main column. The right-hand context column also holds fields,
+    // and on a ticket without a custom field panel it holds MORE of them - so
+    // an unscoped search picks a 223px column and splits that, which was never
+    // what the two zones were for. The context column has its own treatment.
+    const scope = document.querySelector('[data-testid="issue.views.issue-details.issue-layout.container-left"]');
+    if (!scope) return;
+    const fields = scope.querySelectorAll('[data-bj-field]');
     if (!fields.length) return;
     const score = new Map();
     fields.forEach(f => {
       let n = f;
-      for (let i = 0; i < 12 && n && n !== document.body; i++) {
+      for (let i = 0; i < 12 && n && n !== scope && n !== document.body; i++) {
         const parent = n.parentElement;
         if (!parent) break;
         let kids = score.get(parent);
@@ -1717,9 +1750,28 @@ Changelog
   // handed back to Jira exactly as it was built.
   let originalOrder = null;
 
+  // A field needs about 620px to show its label and its widest value side by
+  // side - measured on a real ticket, not chosen. Under 700px the two zones
+  // stack.
+  //
+  // 700 confirmed by Michele on 2026-12-18 against how he actually works: a 34"
+  // screen with the window at 60% or 40% of it. Measured on his laptop, Jira's
+  // own furniture takes 673px of the viewport before the ticket gets any - a
+  // 320px left sidebar and a 313px context column - so the main column comes to
+  // roughly 1245px at 60% and 557px at 40%. At 557px a split would leave the
+  // dropdown column about 155px, too narrow for a value like "BU / Department
+  // Priority" without ugly wrapping, so stacking is the better layout there.
+  // The lever for columns at 40% is collapsing Jira's sidebar, which hands those
+  // 320px straight to the main column - not lowering this number. Safe to measure: making this element a grid changes how its children
+  // are laid out, never its own width, so reading it cannot be upset by the
+  // script's own output.
+  const SPLIT_NEEDS = 700;
+
   const splitZones = () => {
     const grid = document.querySelector('[data-bj-grid]');
     if (!grid) return;
+    if (grid.getBoundingClientRect().width < SPLIT_NEEDS) grid.setAttribute('data-bj-narrow', '1');
+    else grid.removeAttribute('data-bj-narrow');
     const zoneEls = () => ({
       text: grid.querySelector(':scope > [data-bj-zone="text"]'),
       choice: grid.querySelector(':scope > [data-bj-zone="choice"]')
