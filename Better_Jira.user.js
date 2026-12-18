@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Better Jira
 // @namespace    local.atlassian.better-jira
-// @version      0.18.1
+// @version      0.18.2
 // @description  Calms the Jira issue view and dashboards: fields in two columns, empty ones hidden, content on cards, and a light or dark theme that turns the whole of Jira.
 // @author       Miche
 // @homepageURL  https://github.com/Miche-Miche-Miche/Better-Jira
@@ -65,6 +65,14 @@ Maintainers: bump @version on every change or Tampermonkey will not update,
 and keep this note and the changelog below current.
 
 Changelog
+- 0.18.2 - the menu shows which version is running. GitHub serves raw files with
+  a five-minute cache, so installing straight after an upload fetches the
+  previous one - which is exactly what happened on 18 December: a fault was
+  reported against v0.18.1 while v0.17.0 was still running, and the hunt nearly
+  went looking for a bug in code that was not on the page. The version is now
+  readable at a glance instead of having to be worked out from which features
+  are present.
+  Maintainers: VERSION just below the header has to be bumped with @version.
 - 0.18.1 - the two zones are only ever built from the field list in the MAIN
   column. On a ticket with no custom field panel - DLPS-152, say - the fields
   live in the narrow right-hand context column instead, and "the container with
@@ -285,6 +293,12 @@ Changelog
 */
 (() => {
   'use strict';
+
+  // Keep in step with @version in the header above. Shown in the menu so the
+  // running version can be read at a glance - GitHub's raw files are cached for
+  // five minutes, so an install straight after an upload can quietly be the
+  // previous one.
+  const VERSION = '0.18.2';
 
   const KEY = 'better-jira';
   const DEFAULTS = { enabled: true, theme: 'jira', quiet: true, cards: true, grid: true, readable: true, hideEmpty: true, hideAgent: true, focus: false };
@@ -2201,6 +2215,7 @@ Changelog
       input { accent-color: var(--bj-accent, #A2543C); margin: 0; }
       .count { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--bj-rule, #DCD5CA);
                font-size: 12px; color: var(--ds-text-subtlest, #8A8178); }
+      .version { margin-top: 6px; font-size: 11px; color: var(--ds-text-subtlest, #8A8178); }
       .warn { color: #D4603F; }
     </style>
     <div class="bar">
@@ -2227,6 +2242,7 @@ Changelog
       <h2 class="group">All of it</h2>
       <button class="wide" type="button" data-act="enabled">Turn theme off</button>
       <div class="count"></div>
+      <div class="version"></div>
     </div>
   `;
 
@@ -2281,6 +2297,7 @@ Changelog
     const emptyButton = shadow.querySelector('button.docked[data-act="empty"]');
     const master = shadow.querySelector('button[data-act="enabled"]');
     const stateLabel = shadow.querySelector('.state');
+    shadow.querySelector('.version').textContent = 'Better Jira v' + VERSION;
 
     // The trigger shows the theme in force, so the state is readable without
     // opening the menu - the one thing four icon circles would have given.
